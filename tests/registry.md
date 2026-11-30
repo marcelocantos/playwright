@@ -104,6 +104,7 @@ subsystem, add a row to the Subsystems table. Then update this file:
 | `PR` | Proxy | `library/{proxy, browsercontext-proxy, proxy-pattern, fetch-proxy}` |
 | `PS` | Parser | `library/{locator-parser, component-parser, css-parser}` |
 | `QS` | Query selector | `page/queryselector` |
+| `RD` | Redaction of secrets in artifacts | `library/redact` |
 | `RE` | Retarget | `page/retarget` |
 | `RO` | Route | `page/{page-route, page-request-continue, page-request-fulfill, page-request-fallback, page-request-intercept, page-request-gc, interception}`<br>`library/{browsercontext-route, unroute-behavior}` |
 | `SC` | Screencast | `library/{screencast, screencast-actions, screencast-overlay}` |
@@ -4320,6 +4321,20 @@ subsystem, add a row to the Subsystems table. Then update this file:
 | `QS-015` | `page/queryselector.spec.ts` | xpath should return empty array for non-existing element |
 | `QS-016` | `page/queryselector.spec.ts` | xpath should return multiple elements |
 | `QS-017` | `page/queryselector.spec.ts` | $$ should work with bogus Array.from |
+
+### RD — Redaction of secrets in artifacts
+
+| ID | File | Title |
+|---|---|---|
+| `RD-001` | `library/redact.spec.ts` | should mask text filled into a password input in trace params |
+| `RD-002` | `library/redact.spec.ts` | should mask pressSequentially into an autocomplete=current-password input |
+| `RD-003` | `library/redact.spec.ts` | should mask fill through a label that targets a password input |
+| `RD-004` | `library/redact.spec.ts` | should mask inputs that match redact.selectors |
+| `RD-005` | `library/redact.spec.ts` | should mask password input values in DOM snapshots |
+| `RD-006` | `library/redact.spec.ts` | should mask the call log of a failed fill into a password input |
+| `RD-007` | `library/redact.spec.ts` | should mask secret headers, cookies and password body fields in the trace network log |
+| `RD-008` | `library/redact.spec.ts` | should keep secret headers in a recorded HAR by default |
+| `RD-009` | `library/redact.spec.ts` | should mask secret headers and body fields in a recorded HAR with redact.har |
 
 ### RE — Retarget
 
