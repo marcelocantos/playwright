@@ -20,6 +20,7 @@ import path from 'path';
 import mime from 'mime';
 
 import { isUnderTest } from '@utils/debug';
+import { kRedacted } from '@isomorphic/redact';
 import * as js from './javascript';
 import { prepareFilesForUpload } from './fileUploadUtils';
 import * as rawInjectedScriptSource from '../generated/injectedScriptSource';
@@ -626,8 +627,23 @@ export class ElementHandle<T extends Node = Node> extends js.JSHandle<T> {
     assertDone(throwRetargetableDOMError(result));
   }
 
+  // Masks the typed text in call metadata (inspector, trace, report) when the target is a password-like input.
+  private async _redactIfSecretInput(progress: Progress, paramName: string): Promise<boolean> {
+    const secretSelectors = this._page.browserContext._options.redact?.selectors ?? [];
+    const isSecret = await progress.race(this.evaluateInUtility(([injected, node, secretSelectors]) => injected.isSecretInput(node, secretSelectors), secretSelectors));
+    if (isSecret !== true)
+      return false;
+    const metadata = progress.metadata;
+    if (typeof metadata.params?.[paramName] === 'string') {
+      metadata.params = { ...metadata.params, [paramName]: kRedacted };
+      metadata.redactedParams = [...new Set([...(metadata.redactedParams ?? []), paramName])];
+    }
+    return true;
+  }
+
   async _fill(progress: Progress, value: string, options: types.CommonActionOptions, frameVisible: boolean, box?: types.Rect): Promise<'error:notconnected' | 'done'> {
-    progress.log(`  fill("${value}")`);
+    const isSecret = await this._redactIfSecretInput(progress, 'value');
+    progress.log(`  fill("${isSecret ? kRedacted : value}")`);
     return await this._retryAction(progress, 'fill', async progress => {
       await this.instrumentation.onBeforeInputAction(progress, this, undefined, box);
       if (!options.force)
@@ -810,7 +826,8 @@ export class ElementHandle<T extends Node = Node> extends js.JSHandle<T> {
   }
 
   async _type(progress: Progress, text: string, options: { delay?: number }, box?: types.Rect): Promise<'error:notconnected' | 'done'> {
-    progress.log(`elementHandle.type("${text}")`);
+    const isSecret = await this._redactIfSecretInput(progress, 'text');
+    progress.log(`elementHandle.type("${isSecret ? kRedacted : text}")`);
     await this.instrumentation.onBeforeInputAction(progress, this, undefined, box);
     const result = await this._focus(progress, true /* resetSelectionIfNotFocused */);
     if (result !== 'done')

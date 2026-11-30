@@ -133,6 +133,9 @@ export type StepEndPayload = {
   testId: string;
   stepId: string;
   wallTime: number;  // milliseconds since unix epoch
+  // Set when the step was redacted after it began, e.g. a fill into a password input.
+  title?: string;
+  params?: Record<string, any>;
   error?: TestInfoErrorPayload;
   suggestedRebaseline?: string;
   annotations: TestAnnotation[];

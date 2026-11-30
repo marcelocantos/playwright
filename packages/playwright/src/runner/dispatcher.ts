@@ -409,7 +409,7 @@ class JobDispatcher {
       subtitle: params.subtitle,
       titlePath: () => {
         const parentPath = parentStep?.titlePath() || [];
-        return [...parentPath, params.title];
+        return [...parentPath, step.title];
       },
       parent: parentStep,
       category: params.category,
@@ -439,6 +439,10 @@ class JobDispatcher {
       return;
     }
     step.duration = params.wallTime - step.startTime.getTime();
+    if (params.title !== undefined)
+      step.title = params.title;
+    if (params.params !== undefined)
+      step.params = params.params;
     if (params.error)
       step.error = params.error;
     if (params.suggestedRebaseline)

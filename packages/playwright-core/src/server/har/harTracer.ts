@@ -25,6 +25,7 @@ import { calculateSha1, createGuid } from '@utils/crypto';
 import { monotonicTime } from '@isomorphic/time';
 import { isTextualMimeType } from '@isomorphic/mimeType';
 import { urlMatches } from '@isomorphic/urlMatch';
+import { isSecretHeaderName, kRedacted, redactBodyText } from '@isomorphic/redact';
 import { getPlaywrightVersion } from '../userAgent';
 import { BrowserContext } from '../browserContext';
 import { parseCookieNameValue } from '../cookieStore';
@@ -64,6 +65,9 @@ type HarTracerOptions = {
   omitPages?: boolean;
   omitSizes?: boolean;
   omitScripts?: boolean;
+  // Mask secret-looking form/JSON body fields before they are stored. Headers and cookies
+  // are masked by the delegate when it serializes the entry, see redactHarEntry.
+  redactSecrets?: boolean;
 };
 
 export class HarTracer {
@@ -708,6 +712,12 @@ export class HarTracer {
 
     contentType ??= 'application/octet-stream';
 
+    if (this._options.redactSecrets) {
+      const redacted = redactBodyText(postData.toString(), contentType);
+      if (redacted !== undefined)
+        postData = Buffer.from(redacted);
+    }
+
     const result: har.PostData = {
       mimeType: contentType,
       text: '',
@@ -731,6 +741,26 @@ export class HarTracer {
     return result;
   }
 
+}
+
+// Returns a copy of the entry with secret headers and cookie values masked.
+// Best effort: secrets in URLs, other headers and response bodies are kept.
+export function redactHarEntry(entry: har.Entry): har.Entry {
+  const redactHeaders = (headers: har.Header[]) => headers.map(h => isSecretHeaderName(h.name) ? { ...h, value: kRedacted } : h);
+  const redactCookies = (cookies: har.Cookie[]) => cookies.map(c => ({ ...c, value: kRedacted }));
+  return {
+    ...entry,
+    request: {
+      ...entry.request,
+      headers: redactHeaders(entry.request.headers),
+      cookies: redactCookies(entry.request.cookies),
+    },
+    response: {
+      ...entry.response,
+      headers: redactHeaders(entry.response.headers),
+      cookies: redactCookies(entry.response.cookies),
+    },
+  };
 }
 
 function createHarEntry(pageRef: string | undefined, method: string, url: URL, frameref: string | undefined, options: HarTracerOptions, wallTime?: number): har.Entry {

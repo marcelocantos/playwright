@@ -11745,6 +11745,34 @@ export interface Browser {
     };
 
     /**
+     * Playwright masks some obvious secrets in the artifacts it records: text typed by
+     * [locator.fill(value[, options])](https://playwright.dev/docs/api/class-locator#locator-fill),
+     * [locator.pressSequentially(text[, options])](https://playwright.dev/docs/api/class-locator#locator-press-sequentially)
+     * and similar methods into `input[type=password]` or into inputs with `autocomplete="current-password"` or
+     * `autocomplete="new-password"`, the values of such inputs in trace DOM snapshots, and the `Authorization`,
+     * `Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields
+     * in the trace. This option extends what is masked.
+     *
+     * **NOTE** Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear
+     * in screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+     * Treat these artifacts as sensitive.
+     *
+     */
+    redact?: {
+      /**
+       * CSS selectors of additional inputs to treat like password inputs.
+       */
+      selectors?: Array<string>;
+
+      /**
+       * Whether to also mask secret headers, cookies and body fields in the HAR file recorded with `recordHar` and
+       * [browserContext.routeFromHAR(har[, options])](https://playwright.dev/docs/api/class-browsercontext#browser-context-route-from-har).
+       * Defaults to `false`, because replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+       */
+      har?: boolean;
+    };
+
+    /**
      * Emulates `'prefers-reduced-motion'` media feature, supported values are `'reduce'`, `'no-preference'`. See
      * [page.emulateMedia([options])](https://playwright.dev/docs/api/class-page#page-emulate-media) for more details.
      * Passing `null` resets emulation to system defaults. Defaults to `'no-preference'`.
@@ -18264,6 +18292,34 @@ export interface BrowserType<Unused = {}> {
           title?: string;
         };
       };
+    };
+
+    /**
+     * Playwright masks some obvious secrets in the artifacts it records: text typed by
+     * [locator.fill(value[, options])](https://playwright.dev/docs/api/class-locator#locator-fill),
+     * [locator.pressSequentially(text[, options])](https://playwright.dev/docs/api/class-locator#locator-press-sequentially)
+     * and similar methods into `input[type=password]` or into inputs with `autocomplete="current-password"` or
+     * `autocomplete="new-password"`, the values of such inputs in trace DOM snapshots, and the `Authorization`,
+     * `Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields
+     * in the trace. This option extends what is masked.
+     *
+     * **NOTE** Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear
+     * in screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+     * Treat these artifacts as sensitive.
+     *
+     */
+    redact?: {
+      /**
+       * CSS selectors of additional inputs to treat like password inputs.
+       */
+      selectors?: Array<string>;
+
+      /**
+       * Whether to also mask secret headers, cookies and body fields in the HAR file recorded with `recordHar` and
+       * [browserContext.routeFromHAR(har[, options])](https://playwright.dev/docs/api/class-browsercontext#browser-context-route-from-har).
+       * Defaults to `false`, because replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+       */
+      har?: boolean;
     };
 
     /**
@@ -25610,6 +25666,34 @@ export interface AndroidDevice {
     };
 
     /**
+     * Playwright masks some obvious secrets in the artifacts it records: text typed by
+     * [locator.fill(value[, options])](https://playwright.dev/docs/api/class-locator#locator-fill),
+     * [locator.pressSequentially(text[, options])](https://playwright.dev/docs/api/class-locator#locator-press-sequentially)
+     * and similar methods into `input[type=password]` or into inputs with `autocomplete="current-password"` or
+     * `autocomplete="new-password"`, the values of such inputs in trace DOM snapshots, and the `Authorization`,
+     * `Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields
+     * in the trace. This option extends what is masked.
+     *
+     * **NOTE** Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear
+     * in screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+     * Treat these artifacts as sensitive.
+     *
+     */
+    redact?: {
+      /**
+       * CSS selectors of additional inputs to treat like password inputs.
+       */
+      selectors?: Array<string>;
+
+      /**
+       * Whether to also mask secret headers, cookies and body fields in the HAR file recorded with `recordHar` and
+       * [browserContext.routeFromHAR(har[, options])](https://playwright.dev/docs/api/class-browsercontext#browser-context-route-from-har).
+       * Defaults to `false`, because replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+       */
+      har?: boolean;
+    };
+
+    /**
      * Emulates `'prefers-reduced-motion'` media feature, supported values are `'reduce'`, `'no-preference'`. See
      * [page.emulateMedia([options])](https://playwright.dev/docs/api/class-page#page-emulate-media) for more details.
      * Passing `null` resets emulation to system defaults. Defaults to `'no-preference'`.
@@ -26910,6 +26994,34 @@ export interface BrowserContextOptions {
         title?: string;
       };
     };
+  };
+
+  /**
+   * Playwright masks some obvious secrets in the artifacts it records: text typed by
+   * [locator.fill(value[, options])](https://playwright.dev/docs/api/class-locator#locator-fill),
+   * [locator.pressSequentially(text[, options])](https://playwright.dev/docs/api/class-locator#locator-press-sequentially)
+   * and similar methods into `input[type=password]` or into inputs with `autocomplete="current-password"` or
+   * `autocomplete="new-password"`, the values of such inputs in trace DOM snapshots, and the `Authorization`,
+   * `Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields
+   * in the trace. This option extends what is masked.
+   *
+   * **NOTE** Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear
+   * in screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+   * Treat these artifacts as sensitive.
+   *
+   */
+  redact?: {
+    /**
+     * CSS selectors of additional inputs to treat like password inputs.
+     */
+    selectors?: Array<string>;
+
+    /**
+     * Whether to also mask secret headers, cookies and body fields in the HAR file recorded with `recordHar` and
+     * [browserContext.routeFromHAR(har[, options])](https://playwright.dev/docs/api/class-browsercontext#browser-context-route-from-har).
+     * Defaults to `false`, because replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+     */
+    har?: boolean;
   };
 
   /**

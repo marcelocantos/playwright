@@ -22,6 +22,7 @@ import { getMetainfo } from '@isomorphic/protocolMetainfo';
 import { assert } from '@isomorphic/assert';
 import { monotonicTime } from '@isomorphic/time';
 import { ManualPromise } from '@isomorphic/manualPromise';
+import { kRedacted } from '@isomorphic/redact';
 import { eventsHelper  } from '@utils/eventsHelper';
 import { createGuid } from '@utils/crypto';
 import { removeFolders  } from '@utils/fileUtils';
@@ -34,7 +35,7 @@ import { CoverageRecorder } from '../../coverageRecorder';
 import { Dispatcher } from '../../dispatchers/dispatcher';
 import { serializeError } from '../../errors';
 import { HarRecorder } from '../../har/harRecorder';
-import { HarTracer } from '../../har/harTracer';
+import { HarTracer, redactHarEntry } from '../../har/harTracer';
 import { SdkObject } from '../../instrumentation';
 import { Page, ariaSnapshotJSONForFrame } from '../../page';
 import { isAbortError, nullProgress } from '../../progress';
@@ -83,6 +84,9 @@ type RecordingState = {
   recording: boolean;
   callsInProgress: Set<string>;
   groupStack: string[];
+  // Params masked during a call, keyed by call id. Their 'before' events were written
+  // before the target was known to be secret, so they are rewritten when the chunk stops.
+  redactedCalls: Map<string, string[]>;
 };
 
 export class Tracing extends SdkObject implements InstrumentationListener, SnapshotterDelegate, HarTracerDelegate {
@@ -113,6 +117,7 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
       content: 'attach',
       recordRequestOverrides: false,
       waitForContentOnStop: false,
+      redactSecrets: true,
     });
     const testIdAttributeName = ('selectors' in context) ? context.selectors().testIdAttributeName() : undefined;
     this._contextCreatedEvent = {
@@ -176,6 +181,7 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
       recording: false,
       callsInProgress: new Set(),
       groupStack: [],
+      redactedCalls: new Map(),
     };
     this._fs.mkdir(path.join(tracesDir, 'resources'));
     if (options.screencast)
@@ -204,6 +210,7 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
 
     this._state.recording = true;
     this._state.callsInProgress.clear();
+    this._state.redactedCalls.clear();
 
     // - Browser context network trace is shared across chunks as it contains resources
     // used to serve page snapshots, so make a copy with the new name.
@@ -509,6 +516,12 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
       return undefined;
     }
 
+    if (this._state.redactedCalls.size) {
+      const redactedCalls = new Map(this._state.redactedCalls);
+      this._state.redactedCalls.clear();
+      this._fs.transformFile(this._state.traceFile, content => redactBeforeEventParams(content, redactedCalls));
+    }
+
     this._fs.copyFile(this._state.networkFile, newNetworkFile);
 
     const zipFileName = this._state.traceFile + '.zip';
@@ -629,6 +642,8 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
     if (!this._state?.callsInProgress.has(metadata.id))
       return Promise.resolve();
     this._state?.callsInProgress.delete(metadata.id);
+    if (metadata.redactedParams?.length)
+      this._state?.redactedCalls.set(metadata.id, metadata.redactedParams);
     const event = createAfterActionTraceEvent(metadata);
     if (!event)
       return Promise.resolve();
@@ -647,7 +662,7 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
 
   onEntryFinished(entry: har.Entry) {
     this._pendingHarEntries.delete(entry);
-    const event: trace.ResourceSnapshotTraceEvent = { type: 'resource-snapshot', snapshot: entry };
+    const event: trace.ResourceSnapshotTraceEvent = { type: 'resource-snapshot', snapshot: redactHarEntry(entry) };
     const visited = visitTraceEvent(event);
     this._fs.appendFile(this._state!.networkFile, JSON.stringify(visited) + '\n', true /* flush */);
   }
@@ -655,7 +670,7 @@ export class Tracing extends SdkObject implements InstrumentationListener, Snaps
   flushHarEntries() {
     const harLines: string[] = [];
     for (const entry of this._pendingHarEntries) {
-      const event: trace.ResourceSnapshotTraceEvent = { type: 'resource-snapshot', snapshot: entry };
+      const event: trace.ResourceSnapshotTraceEvent = { type: 'resource-snapshot', snapshot: redactHarEntry(entry) };
       const visited = visitTraceEvent(event);
       harLines.push(JSON.stringify(visited));
     }
@@ -852,6 +867,23 @@ function createBeforeActionTraceEvent(metadata: CallMetadata, parentId?: string)
   if (parentId)
     event.parentId = parentId;
   return event;
+}
+
+function redactBeforeEventParams(content: string, redactedCalls: Map<string, string[]>): string {
+  return content.split('\n').map(line => {
+    // Cheap pre-check to avoid parsing every line.
+    if (!line.startsWith('{"type":"before"'))
+      return line;
+    const event = JSON.parse(line) as trace.BeforeActionTraceEvent;
+    const names = redactedCalls.get(event.callId);
+    if (!names)
+      return line;
+    for (const name of names) {
+      if (event.params && name in event.params)
+        event.params[name] = kRedacted;
+    }
+    return JSON.stringify(event);
+  }).join('\n');
 }
 
 function createInputActionTraceEvent(metadata: CallMetadata, point: types.Point | undefined, box: types.Rect | undefined): trace.InputActionTraceEvent | null {

@@ -151,3 +151,9 @@
     padding: 0 !important;
   }
 }
+
+.trace-redaction-note {
+  margin: 8px 20px 0;
+  font-size: 12px;
+  color: var(--color-fg-muted);
+}

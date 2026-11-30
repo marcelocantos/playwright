@@ -170,7 +170,8 @@ export abstract class ChannelOwner<T extends channels.Channel = channels.Channel
                   apiZone.reported = true;
                   this._instrumentation.onApiCallBegin(apiZone, { type: this._type, method: prop, params });
                   logApiCall(this._logger, `=> ${apiZone.apiName} started`);
-                  return await this._connection.sendMessageToServer(this, prop, validatedParams, { ...apiZone, signal, timeout });
+                  const onRedactedParams = (names: string[]) => apiZone.redactedParams = names;
+                  return await this._connection.sendMessageToServer(this, prop, validatedParams, { ...apiZone, signal, timeout, onRedactedParams });
                 }
                 // Since this api call is either internal, or has already been reported/traced once,
                 // passing as internal.
@@ -277,4 +278,6 @@ type ApiZone = {
   userData: any;
   callId?: string;
   error?: Error;
+  // Params that the server masked because they target a password-like input.
+  redactedParams?: string[];
 };

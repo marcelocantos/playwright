@@ -21,6 +21,7 @@ import { ManualPromise } from '@isomorphic/manualPromise';
 import { captureRawStack, stringifyStackFrames, filteredStackTrace } from '@utils/stackTrace';
 import { escapeWithQuotes } from '@isomorphic/stringUtils';
 import { monotonicTime } from '@isomorphic/time';
+import { scrubSecrets, scrubSecretsDeep } from '@isomorphic/redact';
 import { createCallIdGenerator } from '@isomorphic/trace/traceUtils';
 import { sanitizeForFilePath, trimLongString } from '@utils/fileUtils';
 import { currentZone } from '@utils/zones';
@@ -36,6 +37,7 @@ import type { FullProject, TestInfo, TestInfoError, TestStatus, TestStepInfo, Te
 import type { FullConfig, Location } from '../../types/testReporter';
 import type { config as commonConfig, FullConfigInternal, test as testNs } from '../common';
 import type { StackFrame } from '@utils/stackTrace';
+import type { Secret } from '@isomorphic/redact';
 
 export type TestStepCategory = 'expect' | 'fixture' | 'hook' | 'pw:api' | 'test.step' | 'test.attach';
 
@@ -53,7 +55,7 @@ interface TestStepData {
 
 export interface TestStepInternal extends TestStepData {
   stack: StackFrame[];
-  complete(result: { error?: Error | unknown, softError?: Error | unknown, shouldNotRetryTest?: boolean, suggestedRebaseline?: string, attachments?: TestInfo['attachments'] }): void;
+  complete(result: { error?: Error | unknown, softError?: Error | unknown, shouldNotRetryTest?: boolean, suggestedRebaseline?: string, attachments?: TestInfo['attachments'], redacted?: { title: string, params?: Record<string, any> } }): void;
   info: TestStepInfoImpl;
   attachmentIndices: number[];
   stepId: string;
@@ -101,6 +103,8 @@ export class TestInfoImpl implements TestInfo {
   readonly _projectInternal: commonConfig.FullProjectInternal;
   readonly _configInternal: FullConfigInternal;
   private readonly _steps: TestStepInternal[] = [];
+  // Known secret values masked in step titles, params, errors and the trace. See the `redact` option.
+  _redactSecrets: Secret[] = [];
   private readonly _stepMap = new Map<string, TestStepInternal>();
   _onDidFinishTestFunctionCallbacks = new Set<() => Promise<void>>();
   _onCustomMessageCallback?: (data: any) => Promise<any>;
@@ -306,6 +310,15 @@ export class TestInfoImpl implements TestInfo {
     }
     stack ??= filteredStackTrace(captureRawStack());
 
+    if (this._redactSecrets.length) {
+      data = {
+        ...data,
+        title: scrubSecrets(data.title, this._redactSecrets),
+        subtitle: data.subtitle === undefined ? undefined : scrubSecrets(data.subtitle, this._redactSecrets),
+        params: scrubSecretsDeep(data.params, this._redactSecrets),
+      };
+    }
+
     const step: TestStepInternal = {
       ...data,
       stepId,
@@ -320,6 +333,12 @@ export class TestInfoImpl implements TestInfo {
           return;
 
         step.endWallTime = Date.now();
+        if (result.redacted) {
+          step.title = scrubSecrets(result.redacted.title, this._redactSecrets);
+          step.params = scrubSecretsDeep(result.redacted.params, this._redactSecrets);
+          if (step.group !== 'internal')
+            this._tracing.redactBeforeActionForStep(stepId, step.title, step.params);
+        }
         if (result.attachments) {
           for (const attachment of result.attachments)
             this._attach(attachment, stepId);
@@ -330,7 +349,7 @@ export class TestInfoImpl implements TestInfo {
           const error = testInfoError(result.error);
           if (step.boxedStack)
             error.stack = `${error.message}\n${stringifyStackFrames(step.boxedStack).join('\n')}`;
-          step.error = error;
+          step.error = scrubSecretsDeep(error, this._redactSecrets);
         }
         if (result.softError) {
           step.infectParentStepsWithError = true;
@@ -359,6 +378,8 @@ export class TestInfoImpl implements TestInfo {
             wallTime: step.endWallTime,
             error: step.error ? ipc.toTestInfoErrorPayload(step.error) : undefined,
             suggestedRebaseline: result.suggestedRebaseline,
+            title: result.redacted ? step.title : undefined,
+            params: result.redacted ? toReportedParams(step.params) : undefined,
             annotations: step.info.annotations,
           };
           this._callbacks.onStepEnd(payload);
@@ -422,10 +443,11 @@ export class TestInfoImpl implements TestInfo {
     if (this.status === 'passed' || this.status === 'skipped')
       this.status = root instanceof TimeoutManagerError ? 'timedOut' : 'failed';
     const visit = (error: Error | unknown) => {
-      const serialized = testInfoError(error);
+      let serialized = testInfoError(error);
       const step: TestStepInternal | undefined = error === root && typeof error === 'object' ? (error as any)?.[stepSymbol] : undefined;
       if (step && step.boxedStack)
         serialized.stack = `${(error as Error).name}: ${(error as Error).message}\n${stringifyStackFrames(step.boxedStack).join('\n')}`;
+      serialized = scrubSecretsDeep(serialized, this._redactSecrets);
       this.errors.push(serialized);
       this._tracing.appendForError(serialized);
       const children = (error as any)?.errors;

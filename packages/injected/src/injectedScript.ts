@@ -902,6 +902,30 @@ export class InjectedScript {
     return selectedOptions.map(option => option.value);
   }
 
+  // Whether text typed into this node should be masked in logs, traces and reports.
+  // This is a best-effort heuristic for the most obvious secrets, not a guarantee.
+  isSecretInput(node: Node, secretSelectors: string[]): boolean {
+    const element = this.retarget(node, 'follow-label');
+    if (!element)
+      return false;
+    if (element.nodeName === 'INPUT') {
+      if ((element as HTMLInputElement).type.toLowerCase() === 'password')
+        return true;
+      const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+      if (autocomplete.includes('current-password') || autocomplete.includes('new-password'))
+        return true;
+    }
+    for (const selector of secretSelectors) {
+      try {
+        if (element.matches(selector))
+          return true;
+      } catch {
+        // Ignore invalid selectors, they cannot match.
+      }
+    }
+    return false;
+  }
+
   fill(node: Node, value: string): 'error:notconnected' | 'needsinput' | 'done' {
     const element = this.retarget(node, 'follow-label');
     if (!element)

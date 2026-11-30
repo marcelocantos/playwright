@@ -214,6 +214,13 @@ ContextOptions:
             $mixin: ShowActionsOptions
     strictSelectors: boolean?
     locateOnlyVisible: boolean?
+    redact:
+      type: object?
+      properties:
+        selectors:
+          type: array?
+          items: string
+        har: boolean?
     serviceWorkers:
       type: enum?
       literals:

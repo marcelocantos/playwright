@@ -33,6 +33,8 @@ type SerializedFSOperation = {
 } | {
   op: 'removeFile', file: string,
 } | {
+  op: 'transformFile', file: string, transform: (content: string) => string,
+} | {
   op: 'zip', entries: NameValue[], zipFileName: string,
 };
 
@@ -91,6 +93,12 @@ export class SerializedFS {
   removeFile(file: string) {
     this._buffers.delete(file);
     this._appendOperation({ op: 'removeFile', file });
+  }
+
+  // Rewrites a text file in place after all pending writes to it have landed.
+  transformFile(file: string, transform: (content: string) => string) {
+    this._flushFile(file);
+    this._appendOperation({ op: 'transformFile', file, transform });
   }
 
   async sync() {
@@ -171,6 +179,11 @@ export class SerializedFS {
       }
       case 'removeFile': {
         await fs.promises.rm(op.file, { force: true });
+        return;
+      }
+      case 'transformFile': {
+        const content = await fs.promises.readFile(op.file, 'utf8');
+        await fs.promises.writeFile(op.file, op.transform(content));
         return;
       }
       case 'zip': {

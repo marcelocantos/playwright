@@ -305,6 +305,7 @@ export interface PlaywrightTestOptions {
   javaScriptEnabled: boolean;
   locale: string | undefined;
   locateOnlyVisible: boolean;
+  redact: { selectors?: string[], har?: boolean, values?: Array<string | RegExp>, env?: boolean } | undefined;
   offline: boolean;
   permissions: string[] | undefined;
   proxy: Proxy | undefined;

@@ -101,6 +101,8 @@ export type CallMetadata = {
   error?: SerializedError;
   result?: any;
   objectId?: string;
+  // Names of params that were masked because they hold a secret, see isSecretInput.
+  redactedParams?: string[];
 };
 
 export interface Instrumentation {

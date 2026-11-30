@@ -466,6 +466,46 @@ export default defineConfig({
 });
 ```
 
+## property: TestOptions.redact
+* since: v1.66
+- type: <[Object]>
+  - `selectors` ?<[Array]<[string]>> CSS selectors of additional inputs to treat like password inputs.
+  - `har` ?<[boolean]> Whether to also mask secrets in HAR files recorded with `recordHar`. Defaults to `false`,
+    because replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+  - `values` ?<[Array]<[string]|[RegExp]>> Values to mask wherever they appear in test step titles, errors and
+    text files in the trace.
+  - `env` ?<[boolean]> Whether to also mask the values of environment variables with `TOKEN`, `SECRET`,
+    `PASSWORD`, `PASSWD` or `API_KEY` in their name that are at least 8 characters long. Defaults to `true`.
+
+Extends the masking of secrets in the HTML report and in traces. By default, Playwright masks text typed into
+password inputs, the values of password inputs in DOM snapshots, the `Authorization`, `Proxy-Authorization`,
+`Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields in the trace, and
+the values of secret-looking environment variables.
+
+Text typed into a password input is masked in the report only when the step ends. Reporters that print steps
+as they start, and the blob report, still see it. To mask a password everywhere, add it to `values`.
+
+:::warning
+Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear in
+screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+Treat these artifacts as sensitive.
+:::
+
+**Usage**
+
+```js title="playwright.config.ts"
+import { defineConfig } from '@playwright/test';
+
+export default defineConfig({
+  use: {
+    redact: {
+      selectors: ['#api-key'],
+      values: [process.env.ADMIN_PASSWORD!, /sk-[a-zA-Z0-9]{20,}/],
+    },
+  },
+});
+```
+
 ## property: TestOptions.navigationTimeout
 * since: v1.10
 - type: <[int]>
