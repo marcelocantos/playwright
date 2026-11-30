@@ -27,6 +27,8 @@ export interface ApiCallData {
   userData: any;
   callId?: string;
   error?: Error;
+  // Params that the server masked because they target a password-like input.
+  redactedParams?: string[];
 }
 
 export interface ClientInstrumentation {

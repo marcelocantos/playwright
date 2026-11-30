@@ -183,6 +183,9 @@ export const TestResultView: React.FC<{
         </a>
         <AttachmentLink attachment={a} result={result} linkName={traces.length === 1 ? 'trace' : `trace-${i + 1}`}></AttachmentLink>
       </div>)}
+      <div className='trace-redaction-note' data-testid='trace-redaction-note'>
+        Passwords and some other secrets are masked, but traces can still hold sensitive data. Share them with care.
+      </div>
     </AutoChip></Anchor>}
 
     {!!videos.length && <Anchor id='attachment-video'><AutoChip header='Videos' revealOnAnchorId='attachment-video'>

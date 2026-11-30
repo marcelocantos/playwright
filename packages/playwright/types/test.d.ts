@@ -7999,6 +7999,37 @@ export interface PlaywrightTestOptions {
    */
   locale: string | undefined;
   /**
+   * Extends the masking of secrets in the HTML report and in traces. By default, Playwright masks text typed into
+   * password inputs, the values of password inputs in DOM snapshots, the `Authorization`, `Proxy-Authorization`,
+   * `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON body fields in the trace, and the
+   * values of secret-looking environment variables.
+   *
+   * Text typed into a password input is masked in the report only when the step ends. Reporters that print steps as
+   * they start, and the blob report, still see it. To mask a password everywhere, add it to `values`.
+   *
+   * **NOTE** Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear
+   * in screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+   * Treat these artifacts as sensitive.
+   *
+   * **Usage**
+   *
+   * ```js
+   * // playwright.config.ts
+   * import { defineConfig } from '@playwright/test';
+   *
+   * export default defineConfig({
+   *   use: {
+   *     redact: {
+   *       selectors: ['#api-key'],
+   *       values: [process.env.ADMIN_PASSWORD!, /sk-[a-zA-Z0-9]{20,}/],
+   *     },
+   *   },
+   * });
+   * ```
+   *
+   */
+  redact: { selectors?: string[], har?: boolean, values?: Array<string | RegExp>, env?: boolean } | undefined;
+  /**
    * Whether to emulate network being offline. Defaults to `false`. Learn more about
    * [network emulation](https://playwright.dev/docs/emulation#offline).
    *

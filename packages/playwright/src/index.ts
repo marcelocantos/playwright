@@ -21,6 +21,7 @@ import * as playwrightLibrary from 'playwright-core';
 import { getActionGroup, renderParamsForCall, renderSubtitleForCall, renderTitleForCall, truncateParam } from '@isomorphic/protocolFormatter';
 import { escapeHTML } from '@isomorphic/stringUtils';
 import { jsonStringifyForceASCII } from '@utils/ascii';
+import { kRedacted, secretsFromEnv } from '@isomorphic/redact';
 import { createGuid } from '@utils/crypto';
 import { debugMode } from '@utils/debug';
 import { debugLogger } from '@utils/debugLogger';
@@ -125,12 +126,25 @@ const utilityFixtures: Fixtures<UtilityTestFixtures, UtilityWorkerFixtures> = {
           // The step will end later, when the corresponding "tracing.groupEnd" call finishes.
           tracingGroupSteps.push(step);
         } else {
-          data.userData = (error?: Error) => step.complete({ error });
+          data.userData = (error?: Error, redactedParams?: string[]) => {
+            if (!redactedParams?.length) {
+              step.complete({ error });
+              return;
+            }
+            // The server found out that the call targets a password-like input: re-render the step with masked params.
+            const maskedParams = { ...channel.params };
+            for (const name of redactedParams)
+              maskedParams[name] = kRedacted;
+            step.complete({ error, redacted: {
+              title: renderTitle(channel.type, channel.method, maskedParams, data.title),
+              params: renderParamsForCall({ type: channel.type, method: channel.method, params: maskedParams }),
+            } });
+          };
         }
       },
       onApiCallEnd: data => {
-        const completeStep = data.userData as ((error?: Error) => void) | undefined;
-        completeStep?.(data.error);
+        const completeStep = data.userData as ((error?: Error, redactedParams?: string[]) => void) | undefined;
+        completeStep?.(data.error, data.redactedParams);
       },
       onWillPause: ({ keepTestTimeout }) => {
         if (!keepTestTimeout)
@@ -275,6 +289,7 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
   isMobile: [({ contextOptions }, use) => use(contextOptions.isMobile ?? false), { option: true, box: true }],
   javaScriptEnabled: [({ contextOptions }, use) => use(contextOptions.javaScriptEnabled ?? true), { option: true, box: true }],
   locale: [({ contextOptions }, use) => use(contextOptions.locale ?? 'en-US'), { option: true, box: true }],
+  redact: [({ contextOptions }, use) => use(contextOptions.redact), { option: true, box: true }],
   offline: [({ contextOptions }, use) => use(contextOptions.offline ?? false), { option: true, box: true }],
   permissions: [({ contextOptions }, use) => use(contextOptions.permissions), { option: true, box: true }],
   proxy: [({ contextOptions }, use) => use(contextOptions.proxy), { option: true, box: true }],
@@ -308,6 +323,7 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
     isMobile,
     javaScriptEnabled,
     locale,
+    redact,
     offline,
     permissions,
     proxy,
@@ -350,6 +366,8 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
       options.javaScriptEnabled = javaScriptEnabled;
     if (locale !== undefined)
       options.locale = locale;
+    if (redact?.selectors !== undefined || redact?.har !== undefined)
+      options.redact = { selectors: redact.selectors, har: redact.har };
     if (offline !== undefined)
       options.offline = offline;
     if (permissions !== undefined)
@@ -381,8 +399,9 @@ const playwrightFixtures: Fixtures<TestFixtures, WorkerFixtures, UtilityTestFixt
     });
   }, { scope: 'test', box: true }],
 
-  _setupContextOptions: [async ({ playwright, actionTimeout, navigationTimeout, testIdAttribute }, use, _testInfo) => {
+  _setupContextOptions: [async ({ playwright, actionTimeout, navigationTimeout, testIdAttribute, redact }, use, _testInfo) => {
     const testInfo = _testInfo as TestInfoImpl;
+    testInfo._redactSecrets = [...(redact?.values ?? []), ...(redact?.env === false ? [] : secretsFromEnv(process.env))];
     if (testIdAttribute)
       playwrightLibrary.selectors.setTestIdAttribute(testIdAttribute);
     testInfo.snapshotSuffix = process.platform;

@@ -18,7 +18,7 @@ import path from 'path';
 
 import { SerializedFS } from '@utils/serializedFS';
 import { Artifact } from '../artifact';
-import { HarTracer } from './harTracer';
+import { HarTracer, redactHarEntry } from './harTracer';
 
 import type { APIRequestContext } from '../fetch';
 import type { BrowserContext } from '../browserContext';
@@ -38,9 +38,11 @@ export class HarRecorder implements HarTracerDelegate {
   private _tracer: HarTracer;
   private _entries: har.Entry[] = [];
   private _writtenContentEntries = new Set<string>();
+  private _redactSecrets: boolean;
 
   constructor(context: BrowserContext | APIRequestContext, fallbackDir: string, harId: string, page: Page | null, options: channels.RecordHarOptions) {
     this._context = context;
+    this._redactSecrets = !!(context as BrowserContext)._options?.redact?.har;
     const isServer = !!context.attribution.playwright.options.isServer;
     this._harFilePath = !isServer && options.harPath ? options.harPath : path.join(fallbackDir, `${harId}.har`);
     const harFileDir = path.dirname(this._harFilePath);
@@ -63,6 +65,8 @@ export class HarRecorder implements HarTracerDelegate {
       recordRequestOverrides: true,
       waitForContentOnStop: true,
       urlFilter: urlFilterRe ?? options.urlGlob,
+      // Off by default: routeFromHAR replays recorded headers, including Set-Cookie.
+      redactSecrets: this._redactSecrets,
     });
     this._tracer.setOmitWebSocketFrames(!!process.env.PLAYWRIGHT_HAR_NO_WEBSOCKET_FRAMES);
     this._tracer.start({ omitScripts: false });
@@ -131,7 +135,7 @@ export class HarRecorder implements HarTracerDelegate {
     for (let i = 0; i < log.entries.length; i++) {
       if (i)
         this._fs.appendFile(file, ',');
-      this._fs.appendFile(file, JSON.stringify(log.entries[i]));
+      this._fs.appendFile(file, JSON.stringify(this._redactSecrets ? redactHarEntry(log.entries[i]) : log.entries[i]));
     }
     this._fs.appendFile(file, ']');
     if (log.comment !== undefined)

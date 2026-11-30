@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { isUtf8 } from 'buffer';
 import fs from 'fs';
 import path from 'path';
 
@@ -21,6 +22,7 @@ import * as yazl from 'yazl';
 import * as yauzl from 'yauzl';
 import { ManualPromise } from '@isomorphic/manualPromise';
 import { monotonicTime } from '@isomorphic/time';
+import { scrubSecrets, scrubSecretsDeep } from '@isomorphic/redact';
 import { calculateSha1, createGuid } from '@utils/crypto';
 import { SerializedFS } from '@utils/serializedFS';
 import { getPlaywrightVersion } from 'playwright-core/lib/coreBundle';
@@ -29,6 +31,7 @@ import { filteredStackTrace } from '@utils/stackTrace';
 import type { TestStepCategory, TestInfoImpl } from './testInfo';
 import type { PlaywrightWorkerOptions, TestInfo, TestInfoError, TraceMode } from '../../types/test';
 import type { StackFrame } from '@utils/stackTrace';
+import type { Secret } from '@isomorphic/redact';
 import type * as trace from '@isomorphic/trace/trace';
 import type EventEmitter from 'events';
 
@@ -243,7 +246,7 @@ export class TestTracing {
     });
 
     const tracePath = this._testInfo.outputPath('trace.zip');
-    await mergeTraceFiles(tracePath, this._temporaryTraceFiles);
+    await mergeTraceFiles(tracePath, this._temporaryTraceFiles, this._testInfo._redactSecrets);
     this._testInfo.attachments.push({ name: 'trace', path: tracePath, contentType: 'application/zip' });
   }
 
@@ -287,6 +290,15 @@ export class TestTracing {
       stack: options.stack,
       group: options.group,
     });
+  }
+
+  // Masks a step that turned out to target a secret after its 'before' event was recorded.
+  redactBeforeActionForStep(stepId: string, title: string, params: Record<string, any> | undefined) {
+    const event = this._traceEvents.find(e => e.type === 'before' && e.callId === stepId) as trace.BeforeActionTraceEvent | undefined;
+    if (!event)
+      return;
+    event.title = title;
+    event.params = Object.fromEntries(Object.entries(params || {}).map(([name, value]) => [name, generatePreview(value)]));
   }
 
   appendAfterActionForStep(callId: string, error?: trace.SerializedError['error'], attachments: Attachment[] = [], annotations?: trace.TraceEventAnnotation[]) {
@@ -341,9 +353,36 @@ function generatePreview(value: any, visited = new Set<any>()): string {
   return String(value);
 }
 
-async function mergeTraceFiles(fileName: string, temporaryTraceFiles: string[]) {
+async function readAll(stream: NodeJS.ReadableStream): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream)
+    chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}
+
+// Masks known secrets in every textual trace entry. Binary entries (images, video) are kept as is.
+function scrubTraceEntry(entryName: string, buffer: Buffer, secrets: Secret[]): Buffer {
+  if (!isUtf8(buffer))
+    return buffer;
+  const text = buffer.toString('utf8');
+  if (/\.(trace|network)$/.test(entryName)) {
+    // Line-delimited JSON: scrub string values so that the structure stays valid.
+    return Buffer.from(text.split('\n').map(line => {
+      if (!line)
+        return line;
+      try {
+        return JSON.stringify(scrubSecretsDeep(JSON.parse(line), secrets));
+      } catch {
+        return scrubSecrets(line, secrets);
+      }
+    }).join('\n'));
+  }
+  return Buffer.from(scrubSecrets(text, secrets));
+}
+
+async function mergeTraceFiles(fileName: string, temporaryTraceFiles: string[], secrets: Secret[]) {
   temporaryTraceFiles = temporaryTraceFiles.filter(file => fs.existsSync(file));
-  if (temporaryTraceFiles.length === 1) {
+  if (temporaryTraceFiles.length === 1 && !secrets.length) {
     await fs.promises.rename(temporaryTraceFiles[0], fileName);
     return;
   }
@@ -382,9 +421,17 @@ async function mergeTraceFiles(fileName: string, temporaryTraceFiles: string[]) 
             promise.reject(err);
             return;
           }
-          zipFile.addReadStream(readStream!, entryName);
-          if (--pendingEntries === 0)
-            promise.resolve();
+          if (!secrets.length) {
+            zipFile.addReadStream(readStream!, entryName);
+            if (--pendingEntries === 0)
+              promise.resolve();
+            return;
+          }
+          readAll(readStream!).then(buffer => {
+            zipFile.addBuffer(scrubTraceEntry(entryName, buffer, secrets), entryName);
+            if (--pendingEntries === 0)
+              promise.resolve();
+          }, error => promise.reject(error));
         });
       });
     });

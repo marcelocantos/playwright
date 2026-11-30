@@ -396,6 +396,9 @@ export class DispatcherConnection {
 
     if (response.error)
       response.log = compressCallLog(callMetadata.log);
+    // Lets the client mask these params in its own reports, e.g. test steps.
+    if (callMetadata.redactedParams?.length)
+      response.redactedParams = callMetadata.redactedParams;
     this.onmessage(response);
   }
 

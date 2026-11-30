@@ -935,6 +935,27 @@ on selectors that imply single target DOM element will throw when more than one 
 This option does not affect any Locator APIs (Locators are always strict). Defaults to `false`.
 See [Locator] to learn more about the strict mode.
 
+## context-option-redact
+* langs: js
+* since: v1.66
+- `redact` <[Object]>
+  - `selectors` ?<[Array]<[string]>> CSS selectors of additional inputs to treat like password inputs.
+  - `har` ?<[boolean]> Whether to also mask secret headers, cookies and body fields in the HAR file
+    recorded with `recordHar` and [`method: BrowserContext.routeFromHAR`]. Defaults to `false`, because
+    replaying a HAR with masked `Set-Cookie` or `Authorization` values does not work.
+
+Playwright masks some obvious secrets in the artifacts it records: text typed by [`method: Locator.fill`],
+[`method: Locator.pressSequentially`] and similar methods into `input[type=password]` or into inputs with
+`autocomplete="current-password"` or `autocomplete="new-password"`, the values of such inputs in trace DOM
+snapshots, and the `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and
+password-like form and JSON body fields in the trace. This option extends what is masked.
+
+:::warning
+Masking is partial. It does not make traces, reports or HAR files safe to share. Secrets can still appear in
+screenshots, videos, URLs, other headers, response bodies, page text, console messages and test source code.
+Treat these artifacts as sensitive.
+:::
+
 ## context-option-service-worker-policy
 - `serviceWorkers` "ServiceWorkerPolicy" <"allow"|"block">
 
@@ -1167,6 +1188,7 @@ between the same pixel in compared images, between zero (strict) and one (lax), 
 - %%-context-option-recordvideo-dir-%%
 - %%-context-option-recordvideo-size-%%
 - %%-context-option-strict-%%
+- %%-context-option-redact-%%
 - %%-context-option-service-worker-policy-%%
 
 ## browser-option-args

@@ -72,6 +72,13 @@ Electron:
               properties:
                 $mixin: ShowActionsOptions
         strictSelectors: boolean?
+        redact:
+          type: object?
+          properties:
+            selectors:
+              type: array?
+              items: string
+            har: boolean?
         timezoneId: string?
         tracesDir: string?
         artifactsDir: string?

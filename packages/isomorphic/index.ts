@@ -30,6 +30,7 @@ export * from './mimeType';
 export * from './multimap';
 export * from './protocolFormatter';
 export * from './protocolMetainfo';
+export * from './redact';
 export * from './rtti';
 export * from './semaphore';
 export * from './stringUtils';

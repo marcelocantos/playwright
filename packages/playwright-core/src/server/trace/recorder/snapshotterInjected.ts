@@ -31,7 +31,7 @@ export type SnapshotData = {
   collectionTime: number,
 };
 
-export function frameSnapshotStreamer(snapshotStreamer: string, removeNoScript: boolean) {
+export function frameSnapshotStreamer(snapshotStreamer: string, removeNoScript: boolean, secretSelectors: string[]) {
   // Communication with Playwright.
   if ((window as any)[snapshotStreamer])
     return;
@@ -74,6 +74,27 @@ export function frameSnapshotStreamer(snapshotStreamer: string, removeNoScript: 
   }
 
   const kObserverConfig: MutationObserverInit = { attributes: true, subtree: true };
+
+  // Keep in sync with InjectedScript.isSecretInput and kRedacted in @isomorphic/redact.
+  // This function is serialized into the page, so it cannot import them.
+  const kRedacted = '<redacted>';
+  function isSecretInput(element: Element): boolean {
+    if (element.nodeName === 'INPUT') {
+      if ((element as HTMLInputElement).type.toLowerCase() === 'password')
+        return true;
+      const autocomplete = (element.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+      if (autocomplete.includes('current-password') || autocomplete.includes('new-password'))
+        return true;
+    }
+    for (const selector of secretSelectors) {
+      try {
+        if (element.matches(selector))
+          return true;
+      } catch {
+      }
+    }
+    return false;
+  }
 
   function removeHash(url: string) {
     try {
@@ -478,7 +499,8 @@ export function frameSnapshotStreamer(snapshotStreamer: string, removeNoScript: 
           if (element.localName.includes('-') && window.customElements?.get(element.localName))
             definedCustomElements.add(element.localName);
           if (nodeName === 'INPUT' || nodeName === 'TEXTAREA') {
-            const value = (element as HTMLInputElement).value;
+            // Mask password-like inputs, see InjectedScript.isSecretInput. Best effort, not a guarantee.
+            const value = isSecretInput(element) ? kRedacted : (element as HTMLInputElement).value;
             expectValue(kValueAttribute);
             expectValue(value);
             attrs[kValueAttribute] = value;
@@ -620,6 +642,8 @@ export function frameSnapshotStreamer(snapshotStreamer: string, removeNoScript: 
               value = this._sanitizeUrl(value);
             else if (name.startsWith('on'))
               value = '';
+            else if (name === 'value' && (nodeName === 'INPUT' || nodeName === 'TEXTAREA') && isSecretInput(element))
+              value = kRedacted;
             expectValue(name);
             expectValue(value);
             attrs[name] = value;

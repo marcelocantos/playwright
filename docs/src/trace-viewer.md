@@ -683,6 +683,15 @@ public class WithTestNameAttribute : BeforeAfterTestAttribute
 </TabItem>
 </Tabs>
 
+## Secrets in traces
+
+Traces record what the test did, so they can hold sensitive data. Playwright masks some obvious secrets:
+text typed into password inputs, password input values in DOM snapshots, and the `Authorization`,
+`Proxy-Authorization`, `Cookie` and `Set-Cookie` headers, cookie values and password-like form and JSON
+body fields in the network log. This masking is partial. Secrets can still appear in screenshots, the
+screencast, URLs, other headers, response bodies, page text, console messages and source code. Treat
+traces as sensitive and share them with care.
+
 ## Trace Viewer features
 ### Actions
 
